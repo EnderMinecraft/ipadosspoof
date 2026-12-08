@@ -1,0 +1,39 @@
+name: Build iPad Spoof Dylib
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-dylib:
+    name: Build ipad_spoof.dylib (arm64)
+    runs-on: macos-latest
+
+    steps:
+    - name: Compile ipad_spoof.dylib
+      run: |
+        mkdir -p build-dylib
+        cat << 'EOF' > build-dylib/ipad_spoof.m
+        #import <UIKit/UIKit.h>
+        #import <objc/runtime.h>
+
+        static UIUserInterfaceIdiom hook_idiom(id self, SEL _cmd) {
+            return UIUserInterfaceIdiomPad;
+        }
+
+        __attribute__((constructor))
+        static void init_ipad_spoof(void) {
+            Method m = class_getInstanceMethod([UIDevice class], @selector(userInterfaceIdiom));
+            if (m) {
+                method_setImplementation(m, (IMP)hook_idiom);
+            }
+        }
+        EOF
+        xcrun -sdk iphoneos clang -shared -arch arm64 -miphoneos-version-min=14.0 -fobjc-arc -framework UIKit build-dylib/ipad_spoof.m -o build-dylib/ipad_spoof.dylib
+        lipo -info build-dylib/ipad_spoof.dylib
+
+    - name: Upload Dylib Artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: ipad_spoof-dylib
+        path: build-dylib/ipad_spoof.dylib
+        if-no-files-found: error
